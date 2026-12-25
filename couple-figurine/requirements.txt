@@ -1,0 +1,8 @@
+numpy
+scipy
+trimesh
+manifold3d
+networkx
+lxml
+pillow
+scikit-image
