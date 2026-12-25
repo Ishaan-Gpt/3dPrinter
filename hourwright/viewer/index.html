@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Hourwright</title>
+<meta name="claude:search" content="Interactive 3D model viewer for the Hourwright, an original villain figurine: a bronze clockwork sorcerer with a glowing crystal crown and a deep violet coat. Drag to turn him, jump to close-up views, stop or start his clockwork, and see him as a plain unpainted print. A 3D character turntable for a printable miniature.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600&family=Grenze:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#2a1048;--ink:#f6ead6;--soft:#cdb6e6;--brass:#e3b159;--line:#6b4596}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 Grenze,Georgia,serif;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+header{position:absolute;left:max(5vw,18px);top:clamp(18px,5vh,56px);width:min(21rem,72vw);pointer-events:none;transition:opacity .3s}
+body:not([data-view=full]) header{opacity:0}
+h1{margin:0;font:600 clamp(38px,6.4vw,68px)/.92 "Grenze Gotisch",Georgia,serif;color:var(--brass)}
+header p{margin:.7em 0 0;color:var(--ink);text-wrap:pretty}
+nav{position:absolute;left:0;right:0;bottom:0;padding:14px max(5vw,16px) 18px;display:flex;flex-wrap:wrap;gap:8px 10px;justify-content:center}
+button{min-height:44px;padding:4px 16px;border:1px solid var(--line);border-radius:22px;background:#3a1a61;color:var(--ink);font:600 17px/1 Grenze,Georgia,serif;cursor:pointer}
+button:hover{border-color:var(--brass)}
+button[aria-pressed=true]{background:var(--brass);border-color:var(--brass);color:#2a1048}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.gap{width:14px}
+#wait{position:absolute;left:0;right:0;top:50%;text-align:center;color:var(--soft)}
+@media(max-width:1040px){.gap{display:none}nav{gap:7px}button{padding:4px 12px;font-size:16px}}
+@media(max-width:820px){header{top:16px;width:auto;right:18px}header p{font-size:16px;margin-top:.35em}nav{padding-bottom:12px}}
+@media(max-width:480px){header p{display:none}}
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="3D model of the Hourwright. Drag to turn, scroll or pinch to zoom."></canvas>
+<header>
+  <h1>The Hourwright</h1>
+  <p>A bronze sorcerer who steals hours and keeps them in crystal. His moustache is stopped at 8:20.</p>
+</header>
+<p id="wait" role="status">Winding the mainspring</p>
+<nav aria-label="Viewer controls">
+  <button id="v-full" data-view="full" aria-pressed="true">Full figure</button>
+  <button id="v-face" data-view="face" aria-pressed="false">Face and crown</button>
+  <button id="v-heart" data-view="heart" aria-pressed="false">Clockwork</button>
+  <button id="v-hour" data-view="hour" aria-pressed="false">Stolen hour</button>
+  <button id="v-back" data-view="back" aria-pressed="false">Winding key</button>
+  <span class="gap"></span>
+  <button id="run" aria-pressed="true">Running</button>
+  <button id="plain" aria-pressed="false">Unpainted print</button>
+</nav>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), wait = $('wait');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+const renderer = new THREE.WebGLRenderer({canvas: $('stage'), antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#2a1048');
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(28, 1, 5, 2000);
+const orbit = new THREE.OrbitControls(camera, renderer.domElement);
+Object.assign(orbit, {enableDamping: true, enablePan: false, minDistance: 60, maxDistance: 620, maxPolarAngle: 1.62, autoRotateSpeed: 0.9});
+
+const light = (c, i, x, y, z) => { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); scene.add(l); return l; };
+const sun = light('#ffe2b8', 2.4, -90, 190, 150);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {left: -100, right: 100, top: 110, bottom: -100, near: 20, far: 500});
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.35;
+light('#8f5bff', 1.5, 130, 90, -140);
+light('#ff9d5c', 0.7, -140, 40, -90);
+const glow = (i, r, x, y, z) => { const l = new THREE.PointLight('#b06bff', i, r, 2); l.position.set(x, y, z); figure.add(l); return l; };
+
+// The model is Z-up in millimetres and faces -Y; turn it to face the camera.
+const figure = new THREE.Group();
+figure.rotation.x = -Math.PI / 2;
+scene.add(figure);
+const glows = [glow(1, 60, 0, -14, 146), glow(1, 45, 34, -26, 112), glow(1, 45, -31, -30, 143), glow(1, 30, 0, -26, 92)];
+const strength = [1.5, 1.4, 1.1, 0.8];
+
+// Soft halos stand in for bloom, and a pool of light grounds the plinth.
+const fade = stops => {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  stops.forEach(([at, col]) => g.addColorStop(at, col));
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+};
+const haze = fade([[0, 'rgba(150,80,255,.55)'], [0.35, 'rgba(120,50,255,.2)'], [1, 'rgba(90,20,255,0)']]);
+const halos = [[0, 1, 146, 62], [33.6, -16.5, 114.5, 46], [-31.5, -18.5, 143, 44]].map(([x, y, z, d]) => {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map: haze, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false}));
+  s.position.set(x, y, z); s.scale.setScalar(d); figure.add(s); return s;
+});
+const pool = new THREE.Mesh(new THREE.CircleGeometry(190, 64), new THREE.MeshBasicMaterial({map: fade([[0, 'rgba(150,92,214,.75)'], [0.45, 'rgba(110,58,170,.4)'], [1, 'rgba(60,24,100,0)']]), transparent: true, depthWrite: false, toneMapped: false}));
+pool.rotation.x = -Math.PI / 2; pool.position.y = -0.2; pool.renderOrder = -1;
+scene.add(pool);
+
+const floor = new THREE.Mesh(new THREE.CircleGeometry(900, 64), new THREE.ShadowMaterial({color: '#0d0318', opacity: 0.55}));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const mat = (color, metalness, roughness, extra) => {
+  const m = new THREE.MeshStandardMaterial({color: new THREE.Color(color).convertSRGBToLinear(), metalness, roughness, envMapIntensity: 0.9, ...extra});
+  if (m.emissiveIntensity > 1) m.emissive.convertSRGBToLinear();
+  return m;
+};
+const paint = {
+  crystal: mat('#9a55ff', 0.1, 0.14, {emissive: new THREE.Color('#7a22ff'), emissiveIntensity: 1.01, envMapIntensity: 0.75, flatShading: true}),
+  brass: mat('#d9a652', 0.95, 0.3),
+  bronze: mat('#8f5a34', 0.92, 0.4),
+  ink: mat('#170c28', 0.2, 0.6, {envMapIntensity: 0.45}),
+  violet: mat('#43157a', 0.05, 0.66, {envMapIntensity: 0.55}),
+};
+const resin = mat('#b9b4bd', 0, 0.75);
+const meshes = [], moving = [];
+
+const views = {
+  full: [V(0, 78, 0), V(0.24, 0.13, 1), 400],
+  face: [V(0, 128, 2), V(0.3, 0.05, 1), 140],
+  heart: [V(0, 82, 8), V(0.12, 0.05, 1), 150],
+  hour: [V(31, 112, 15), V(0.5, 0.12, 1), 108],
+  back: [V(0, 100, -8), V(0.45, 0.2, -1), 230],
+};
+let flight = null, running = !calm, view = 'full';
+// The clear height between the title (when it sits on top) and the buttons.
+const room = () => {
+  const top = innerWidth < 820 && view === 'full' ? document.querySelector('header').offsetHeight + 16 : 0;
+  return {top, free: Math.max(160, innerHeight - top - document.querySelector('nav').offsetHeight)};
+};
+const goal = name => {
+  const [target, dir, dist] = views[name];
+  const fit = Math.max(name === 'full' ? 0.93 * innerHeight / room().free : 1, (name === 'full' ? 0.56 : 0.8) / camera.aspect);
+  return {target, position: dir.clone().normalize().multiplyScalar(dist * fit).add(target)};
+};
+const go = (name, jump) => {
+  view = name;
+  document.body.dataset.view = name;
+  size();
+  const g = goal(name);
+  orbit.autoRotate = false;
+  if (jump || calm) { orbit.target.copy(g.target); camera.position.copy(g.position); flight = null; }
+  else flight = {...g, t: 0, from: camera.position.clone(), aim: orbit.target.clone()};
+  document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === name));
+};
+
+const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
+const build = rows => {
+  for (const r of rows) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(new Int16Array(bytes(r.position)), v => v / 100), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bytes(r.normal)), 3, true));
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(bytes(r.index)), 1));
+    const m = new THREE.Mesh(g, paint[r.colour]);
+    m.castShadow = m.receiveShadow = true;
+    m.userData.colour = r.colour;
+    meshes.push(m);
+    if (r.motion) {
+      const p = V(...r.motion.pivot), pivot = new THREE.Group();
+      pivot.position.copy(p);
+      m.position.copy(p).negate();
+      pivot.add(m);
+      figure.add(pivot);
+      moving.push({...r.motion, pivot, axis: V(...r.motion.axis).normalize()});
+    } else figure.add(m);
+  }
+};
+
+const size = () => {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  const {top, free} = room();
+  camera.setViewOffset(w, h, w < 820 || view !== 'full' ? 0 : -0.11 * w, h / 2 - top - free / 2, w, h);
+  camera.updateProjectionMatrix();
+};
+go('full', true);
+addEventListener('resize', () => go(view, true));
+
+let clock = 0, last = performance.now();
+const pose = () => {
+  for (const m of moving)
+    m.pivot.quaternion.setFromAxisAngle(m.axis, m.kind === 'swing' ? 0.05 * Math.sin(clock * Math.PI) : clock * 0.6 * m.speed);
+  const pulse = 0.5 + 0.5 * Math.sin(clock * Math.PI);
+  paint.crystal.emissiveIntensity = 0.75 + 0.5 * pulse;
+  halos.forEach(s => s.material.opacity = 0.7 + 0.3 * pulse);
+  glows.forEach((l, i) => l.intensity = strength[i] * ($('plain').getAttribute('aria-pressed') === 'true' ? 0 : 0.8 + 0.4 * pulse));
+};
+const tick = now => {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (running) clock += dt;
+  pose();
+  if (flight) {
+    flight.t = Math.min(1, flight.t + dt / 0.9);
+    const e = 1 - (1 - flight.t) ** 3;
+    orbit.target.lerpVectors(flight.aim, flight.target, e);
+    // Swing round the figure instead of cutting through it.
+    const a = flight.from.clone().sub(flight.aim), b = flight.position.clone().sub(flight.target);
+    const sa = new THREE.Spherical().setFromVector3(a), sb = new THREE.Spherical().setFromVector3(b);
+    let turn = sb.theta - sa.theta;
+    turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
+    camera.position.setFromSpherical(new THREE.Spherical(sa.radius + (sb.radius - sa.radius) * e, sa.phi + (sb.phi - sa.phi) * e, sa.theta + turn * e)).add(orbit.target);
+    if (flight.t === 1) flight = null;
+  }
+  orbit.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+};
+orbit.addEventListener('start', () => { flight = null; });
+
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => go(b.dataset.view)));
+const showRun = () => { $('run').setAttribute('aria-pressed', running); $('run').textContent = running ? 'Running' : 'Stopped'; };
+$('run').addEventListener('click', () => { running = !running; showRun(); });
+showRun();
+$('plain').addEventListener('click', e => {
+  const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+  e.currentTarget.setAttribute('aria-pressed', on);
+  halos.forEach(s => s.visible = !on);
+  meshes.forEach(m => m.material = on ? resin : paint[m.userData.colour]);
+});
+
+const load = async () => {
+  const res = await fetch('model.json');
+  if (!res.ok) throw new Error(res.status);
+  const reader = res.body.getReader(), chunks = [];
+  let got = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.length;
+    wait.textContent = `Winding the mainspring, ${(got / 1e6).toFixed(1)} MB`;
+  }
+  build(JSON.parse(await new Blob(chunks).text()));
+  wait.remove();
+  document.body.dataset.ready = '1';
+};
+load().catch(() => { wait.textContent = 'The model did not load. Reload the page to try again.'; });
+requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
